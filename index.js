@@ -23,21 +23,44 @@ app.use(helmet());
 app.use(morgan('dev'));
 
 // CORS configuration
+const normalizeOrigin = (value) => value.trim().replace(/\/$/, '').toLowerCase();
+
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => normalizeOrigin(origin))
   .filter(Boolean);
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    // Allow non-browser clients (curl, Postman, server-to-server)
+    if (!origin) {
       return callback(null, true);
     }
-    return callback(new Error(`CORS blocked for origin: ${origin}`));
+
+    const normalizedOrigin = normalizeOrigin(origin);
+
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
+    }
+
+    // Allow Vercel production/preview deployments
+    try {
+      const hostname = new URL(normalizedOrigin).hostname;
+      if (/\.vercel\.app$/i.test(hostname)) {
+        return callback(null, true);
+      }
+    } catch (error) {
+      console.warn(`⚠️ Invalid Origin header: ${origin}`);
+      return callback(null, false);
+    }
+
+    console.warn(`⚠️ CORS blocked for origin: ${origin}`);
+    return callback(null, false);
   },
-  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
+  optionsSuccessStatus: 204,
 }));
 
 // Body parsing
