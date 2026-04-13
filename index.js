@@ -116,8 +116,21 @@ const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/labelz
 
 mongoose
   .connect(MONGODB_URI)
-  .then(() => {
+  .then(async () => {
     console.log('✅ Connected to MongoDB');
+
+    try {
+      const userCollection = mongoose.connection.collection('users');
+      const indexes = await userCollection.indexes();
+      const hasEmailIndex = indexes.some((index) => index.name === 'email_1');
+
+      if (hasEmailIndex) {
+        await userCollection.dropIndex('email_1');
+        console.log('✅ Dropped stale users.email_1 index');
+      }
+    } catch (error) {
+      console.warn('⚠️ Unable to inspect or drop users.email_1 index:', error.message);
+    }
 
     app.listen(PORT, () => {
       console.log(`🚀 Server running on http://localhost:${PORT}`);
